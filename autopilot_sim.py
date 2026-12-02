@@ -96,4 +96,7 @@ def dynamics(state, elevator, roll_command, airbrake, wind_x, wind_y, dt):
     x += (ground_speed * np.cos(heading) + wind_x) * dt
     y += (ground_speed * np.sin(heading) + wind_y) * dt
 
-    return np.array([x, y, altitude, pitch_rate, pitch, heading, airspeed, roll_angle, roll_rate,  flight_path])
+    return np.array([x, y, altitude, pitch_rate, pitch, heading, airspeed, roll_angle, roll_rate, flight_path])
+
+
+## def simulate(start_state, pitch_command, time_limit, dt=0.02):
