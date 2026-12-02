@@ -99,4 +99,23 @@ def dynamics(state, elevator, roll_command, airbrake, wind_x, wind_y, dt):
     return np.array([x, y, altitude, pitch_rate, pitch, heading, airspeed, roll_angle, roll_rate, flight_path])
 
 
-## def simulate(start_state, pitch_command, time_limit, dt=0.02):
+def simulate(start_state, pitch_command, time_limit, dt=0.02):
+    # Copying start_state to new variable
+    state = start_state
+
+    # Getting max steps for the time limit
+    max_steps = int(time_limit/dt)
+
+    # Getting a history matrix with a length of max_steps
+    history = np.zeros((max_steps, 10))
+
+    # Pitch PID settings
+    pitch_kp, pitch_ki, pitch_kd = 1.0, 0.3, 0.4
+
+    # Setting the max angle the elevator can go to
+    max_elevator = np.radians(25)
+
+    # Seed the integral with the elevator that holds starting pitch
+    pitch_integral = (state[4] / 1.5) / pitch_ki
+
+    # 
