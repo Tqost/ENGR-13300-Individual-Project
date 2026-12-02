@@ -43,25 +43,57 @@ GRAVITY = 9.81          # Units in m/s^2
 DRAG_COEF = 0.00085     # Drag calculated by DRAG_COEF * airspeed^2
 AIRBRAKES = 5.0         # Adds this many times of DRAG_COEF to simulate airbrakes
 STALL_SPEED = 9.0       # Speed at which plane begins to stall
-LIFT_SLOPE = 0.7        # Constant that determines how much lift per degree of heading.
+LIFT_SLOPE = 0.7        # Constant that determines how much lift per radian of heading.
+
+
+def wrap_angle(angle):
+    return (angle + np.pi) % (2 * np.pi) - np.pi
 
 
 def dynamics(state, elevator, roll_command, airbrake, wind_x, wind_y, dt):
     # state = [x, y, altitude, pitch_rate, pitch, heading, airspeed, roll_angle, roll_rate, flight_path]
     # Getting varaibles from state
     x, y, altitude, pitch_rate, pitch, heading, airspeed, roll_angle, roll_rate, flight_path = state
-    # Calculating drag of aircraft
-    drag = DRAG_COEF * airspeed**2 * (1 + AIRBRAKES * airbrake)
-    airspeed += (-GRAVITY * np.sin(flight_path) - drag) * dt
 
-    flight_path += ((lift * np.cos(roll_angle) - GRAVITY * np.cos(flight_path)) / airspeed) * dt
+    # Change pitch using PID commands
+    pitch_accel = -2.0 * pitch_rate - 4.0 * pitch + 6.0 * elevator
+    pitch_rate += pitch_accel * dt
+    pitch += pitch_rate * dt
 
-    altitude += airspeed * np.sin(flight_path) * dt
+    # Change roll using PID commands
+    roll_accel = -4.0 * roll_rate - 8.0 * (roll_angle - roll_command)
+    roll_rate += roll_accel * dt
+    roll_angle += roll_rate * dt
 
-    angle_of_attack = pitch * flight_path
+    # Calculate the angle of attack by pitch and flightpath
+    angle_of_attack = pitch - flight_path
+
+    # Calculating lift from angle of attack
     lift = LIFT_SLOPE * airspeed**2 * angle_of_attack
 
-    ground_speed = airspeed * np.cos(pitch)
+    # Calculating drag of aircraft
+    drag = DRAG_COEF * airspeed**2 * (1 + AIRBRAKES * airbrake)
+
+    # Airspeed from flight_path and drag subtraction
+    airspeed += (-GRAVITY * np.sin(flight_path) - drag) * dt
+    airspeed = max(airspeed, 1.0)
+
+    # Changing flightpath from lift and gravity
+    flight_path += ((lift * np.cos(roll_angle) - GRAVITY * np.cos(flight_path)) / airspeed) * dt
+
+    # Adding to altitude using airspeed and flightpath
+    altitude += airspeed * np.sin(flight_path) * dt
+
+    # Calculate pitch from pitchrate
+    pitch += pitch_rate * dt
+
+    # Calculate heading from roll angle and airspeed
+    heading += (GRAVITY / airspeed) * np.tan(roll_angle) * dt
+    heading = wrap_angle(heading)
+
+    ground_speed = airspeed * np.cos(flight_path)
 
     x += (ground_speed * np.cos(heading) + wind_x) * dt
     y += (ground_speed * np.sin(heading) + wind_y) * dt
+
+    return np.array([x, y, altitude, pitch_rate, pitch, heading, airspeed, roll_angle, roll_rate,  flight_path])

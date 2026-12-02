@@ -34,8 +34,8 @@ Academic Integrity Statement:
 
 def pid_controller(
         kp,             # The proportional gain
-        kd,             # The derivative gain
-        ki,             # The integral gain
+        ki,             # The derivative gain
+        kd,             # The integral gain
         pv,             # The process variable, the "starting point" in a sense
         sp,             # The set point, the "goal" of the 
         prev_error,     # Previous Error, used for the derivative calculations
@@ -44,11 +44,15 @@ def pid_controller(
 ):
     # Calculates error between setpoint and process variable
     error = sp - pv
+
     # Adds error to integral
     integral += error * dt
+
     # Calculates derivative
     derivative = (error - prev_error) / dt
+
     # Creates control variable from PID settings.
     control = kp * error + ki * integral + kd * derivative
+
     # Returns control, error, and integral for later use
     return control, error, integral
