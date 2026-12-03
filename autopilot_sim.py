@@ -109,6 +109,8 @@ def simulate(start_state, pitch_command, time_limit, dt=0.02):
     # Getting a history matrix with a length of max_steps
     history = np.zeros((max_steps, 10))
 
+    log = np.zeros((max_steps, 2))
+
     # Pitch PID settings
     pitch_kp, pitch_ki, pitch_kd = 1.0, 0.3, 0.4
 
@@ -118,4 +120,24 @@ def simulate(start_state, pitch_command, time_limit, dt=0.02):
     # Seed the integral with the elevator that holds starting pitch
     pitch_integral = (state[4] / 1.5) / pitch_ki
 
-    # 
+    # First state pitch_prev_error
+    pitch_prev_error = pitch_command - state[4]
+
+    state_flown = 0
+    for step in range(max_steps):
+        # Pitch PID controller
+        elevator, pitch_prev_error, pitch_integral = pid_controller(
+            kp=pitch_kp, 
+            ki=pitch_ki, 
+            kd=pitch_kd, 
+            pv=state[4], 
+            sp=pitch_command, 
+            prev_error=pitch_prev_error, 
+            integral=pitch_integral, 
+            dt=dt)
+        elevator = float(np.clip(elevator, -max_elevator, max_elevator))
+
+        state = dynamics(state, elevator, 0.0, 0.0, 0.0, 0.0, dt)
+
+        history[step] = state
+        log[step] = [pitch_command, elevator]
