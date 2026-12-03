@@ -109,6 +109,7 @@ def simulate(start_state, pitch_command, time_limit, dt=0.02):
     # Getting a history matrix with a length of max_steps
     history = np.zeros((max_steps, 10))
 
+    # All PID inputs that have happened
     log = np.zeros((max_steps, 2))
 
     # Pitch PID settings
@@ -123,7 +124,7 @@ def simulate(start_state, pitch_command, time_limit, dt=0.02):
     # First state pitch_prev_error
     pitch_prev_error = pitch_command - state[4]
 
-    state_flown = 0
+    steps_flown = 0
     for step in range(max_steps):
         # Pitch PID controller
         elevator, pitch_prev_error, pitch_integral = pid_controller(
@@ -135,9 +136,36 @@ def simulate(start_state, pitch_command, time_limit, dt=0.02):
             prev_error=pitch_prev_error, 
             integral=pitch_integral, 
             dt=dt)
+
+        # Clip the elevator change if it is larger or smaller than the limit
         elevator = float(np.clip(elevator, -max_elevator, max_elevator))
 
+        # Update the state of plane using the dynamics
         state = dynamics(state, elevator, 0.0, 0.0, 0.0, 0.0, dt)
 
+        # Add state to history and the log
         history[step] = state
         log[step] = [pitch_command, elevator]
+
+        # Add one to steps_flown
+        steps_flown = step + 1
+
+        # If it hits the ground, stop the simulation
+        if state[2] <= 0:
+            break
+
+    return history[:steps_flown], log[:steps_flown]
+
+def main():
+    flight_path = np.radians(-3)
+    pitch = flight_path + np.radians(3.5)
+
+    start = np.array([0, 0, 100, 0, pitch, 0, 15, 0, 0, flight_path])
+
+    history, log = simulate(start, pitch_command=np.radians(0.5), time_limit=10)
+    print(f"Final pitch: {np.degrees(history[-1, 4]):.2f} deg (command 0.50)")
+    print(f"Final elevator: {np.degrees(log[-1, 1]):.2f} deg")
+    print(np.degrees(log))
+
+if __name__ == "__main__":
+    main()
