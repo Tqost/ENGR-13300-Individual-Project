@@ -99,7 +99,7 @@ def dynamics(state, elevator, roll_command, airbrake, wind_x, wind_y, dt):
     return np.array([x, y, altitude, pitch_rate, pitch, heading, airspeed, roll_angle, roll_rate, flight_path])
 
 
-def simulate(start_state, pitch_command, time_limit, dt=0.02):
+def simulate(start_state, target_speed, time_limit, dt=0.02, step_speed=None, step_time=10.0):
     # Copying start_state to new variable
     state = start_state
 
@@ -112,6 +112,16 @@ def simulate(start_state, pitch_command, time_limit, dt=0.02):
     # All PID inputs that have happened
     log = np.zeros((max_steps, 2))
 
+    speed_kp, speed_ki, speed_kd = 0.04, 0.005, 0.0
+
+    speed_integral = 0.0
+
+    speed_prev_error = target_speed - state[6]
+
+    pitch_trim = np.radians(0.5)
+
+    max_pitch_command = np.radians(12)
+
     # Pitch PID settings
     pitch_kp, pitch_ki, pitch_kd = 1.0, 0.3, 0.4
 
@@ -122,10 +132,28 @@ def simulate(start_state, pitch_command, time_limit, dt=0.02):
     pitch_integral = (state[4] / 1.5) / pitch_ki
 
     # First state pitch_prev_error
-    pitch_prev_error = pitch_command - state[4]
+    pitch_prev_error = pitch_trim - state[4]
 
     steps_flown = 0
     for step in range(max_steps):
+        current_target = target_speed
+        if step_speed is not None and step * dt >= step_time:
+            current_target = step_speed
+        # Speed PID controller
+        speed_correction, speed_prev_error, speed_integral = pid_controller(
+            kp=speed_kp, 
+            ki=speed_ki, 
+            kd=speed_kd, 
+            pv=state[6], 
+            sp=current_target, 
+            prev_error=speed_prev_error, 
+            integral=speed_integral, 
+            dt=dt
+        )
+
+        pitch_command = pitch_trim - speed_correction
+        pitch_command = float(np.clip(pitch_command, -max_pitch_command,  max_pitch_command))
+
         # Pitch PID controller
         elevator, pitch_prev_error, pitch_integral = pid_controller(
             kp=pitch_kp, 
@@ -135,7 +163,8 @@ def simulate(start_state, pitch_command, time_limit, dt=0.02):
             sp=pitch_command, 
             prev_error=pitch_prev_error, 
             integral=pitch_integral, 
-            dt=dt)
+            dt=dt
+        )
 
         # Clip the elevator change if it is larger or smaller than the limit
         elevator = float(np.clip(elevator, -max_elevator, max_elevator))
@@ -156,16 +185,54 @@ def simulate(start_state, pitch_command, time_limit, dt=0.02):
 
     return history[:steps_flown], log[:steps_flown]
 
+
+# def main():
+#     flight_path = np.radians(-3)
+#     pitch = flight_path + np.radians(3.5)
+
+#     start = np.array([0, 0, 100, 0, pitch, 0, 15, 0, 0, flight_path])
+
+#     history, log = simulate(start, target_speed=15.0, time_limit=40, step_speed=18.0, step_time=10.0)
+#     t = np.arange(len(history)) * 0.02
+#     print(f"Final airspeed: {history[-1, 6]:.2f} m/s (target {log[-1, 2]:.1f})")
+#     print(f"Final pitch command: {np.degrees(log[-1, 0]):.2f} deg")
+
+
 def main():
     flight_path = np.radians(-3)
     pitch = flight_path + np.radians(3.5)
-
+    # state = [x, y, altitude, pitch_rate, pitch, heading, airspeed,
+    #          roll_angle, roll_rate, flight_path]
     start = np.array([0, 0, 100, 0, pitch, 0, 15, 0, 0, flight_path])
 
-    history, log = simulate(start, pitch_command=np.radians(0.5), time_limit=10)
-    print(f"Final pitch: {np.degrees(history[-1, 4]):.2f} deg (command 0.50)")
-    print(f"Final elevator: {np.degrees(log[-1, 1]):.2f} deg")
-    print(np.degrees(log))
+    # Target 15 m/s, then step to 18 m/s at 10 s
+    history, log = simulate(start, target_speed=15.0, time_limit=40,
+                            step_speed=18.0, step_time=10.0)
+
+    t = np.arange(len(history)) * 0.02
+    print(f"Final airspeed: {history[-1, 6]:.2f} m/s (target {log[-1, 2]:.1f})")
+    print(f"Final pitch command: {np.degrees(log[-1, 0]):.2f} deg")
+
+    fig, axes = plt.subplots(2, 2, figsize=(11, 7), sharex=True)
+    axes[0, 0].plot(t, history[:, 6], label="Airspeed")
+    axes[0, 0].plot(t, log[:, 2], "--", label="Target speed")
+    axes[0, 0].set_ylabel("Airspeed (m/s)")
+    axes[0, 0].legend()
+    axes[0, 1].plot(t, np.degrees(history[:, 4]), label="Pitch")
+    axes[0, 1].plot(t, np.degrees(log[:, 0]), "--", label="Pitch command")
+    axes[0, 1].set_ylabel("Pitch (deg)")
+    axes[0, 1].legend()
+    axes[1, 0].plot(t, np.degrees(log[:, 1]))
+    axes[1, 0].set_ylabel("Elevator (deg)")
+    axes[1, 1].plot(t, history[:, 2])
+    axes[1, 1].set_ylabel("Altitude (m)")
+    for ax in axes[1]:
+        ax.set_xlabel("Time (s)")
+    for ax in axes.flat:
+        ax.grid(True, alpha=0.3)
+    fig.tight_layout()
+    plt.show()
+
 
 if __name__ == "__main__":
     main()
