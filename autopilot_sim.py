@@ -34,8 +34,6 @@ Academic Integrity Statement:
 
 import numpy as np
 import matplotlib.pyplot as plt
-from matplotlib.animation import FuncAnimation
-from matplotlib.patches import Polygon
 from mpl_toolkits.mplot3d.art3d import Line3DCollection, Poly3DCollection
 from pid import pid_controller
 
@@ -43,13 +41,12 @@ from pid import pid_controller
 GRAVITY = 9.81                          # Units in m/s^2
 DRAG_COEF = 0.00085                     # Drag calculated by DRAG_COEF * airspeed^2
 AIRBRAKES = 5.0                         # Adds this many times of DRAG_COEF to simulate airbrakes
-STALL_SPEED = 9.0                       # Speed at which plane begins to stall
-LIFT_SLOPE = 0.7                        # Constant that determines how much lift per radian of heading.
-MAX_ROLL = np.radians(25)               # Maxmimum that the roll can go to
-MAX_ELEVATOR = np.radians(25)           # Maxmimum that the elevator can go to
+LIFT_SLOPE = 0.7                        # Constant that determines how much lift per radian of angle of attack.
+MAX_ROLL = np.radians(25)               # Maximum that the roll can go to
+MAX_ELEVATOR = np.radians(25)           # Maximum that the elevator can go to
 MAX_PITCH_COMMAND = np.radians(12)      # Maximum that the pitch command can go to
-MAX_INTERCEPT = np.radians(30)          # Maxmimum that the intercept can go to
-
+MAX_INTERCEPT = np.radians(30)          # Maximum that the intercept can go to
+DT = 0.02                               # Delta time constant
 
 def wrap_angle(angle):
     return (angle + np.pi) % (2 * np.pi) - np.pi
@@ -57,7 +54,7 @@ def wrap_angle(angle):
 
 def dynamics(state, elevator, roll_command, airbrake, wind_x, wind_y, dt):
     # state = [x, y, altitude, pitch_rate, pitch, heading, airspeed, roll_angle, roll_rate, flight_path]
-    # Getting varaibles from state
+    # Getting variables from state
     x, y, altitude, pitch_rate, pitch, heading, airspeed, roll_angle, roll_rate, flight_path = state
 
     # Change pitch using PID commands
@@ -142,10 +139,10 @@ def simulate(
         aim_along=0.0, 
         runway_heading=0.0,
         crosswind=0.0,
-        dt=0.02, 
+        dt=DT
         ):
     # Copying start_state to new variable
-    state = start_state
+    state = start_state.copy()
 
     # Getting max steps for the time limit
     max_steps = int(time_limit/dt)
@@ -213,7 +210,7 @@ def simulate(
             sp=0.0,
             prev_error=cross_prev_error,
             integral=cross_integral,
-            dt=dt
+            dt=DT
         )
         if abs(cross) > 20.0:
             cross_integral = old_cross_integral
@@ -230,13 +227,12 @@ def simulate(
             sp=heading_error,
             prev_error=heading_prev_error,
             integral=heading_integral,
-            dt=dt
+            dt=DT
         )
         roll_command = float(np.clip(roll_command, -MAX_ROLL, MAX_ROLL))
 
         # Altitude PID controller
         target_alt = glide_slope * max(aim_along - along, 0.0)
-        alt_prev_error = float(np.clip(alt_prev_error, -8, 8))
         old_integral = alt_integral
         brake_correction, alt_prev_error, alt_integral = pid_controller(
             kp=alt_kp,
@@ -246,7 +242,7 @@ def simulate(
             sp=state[2],
             prev_error=alt_prev_error,
             integral=alt_integral,
-            dt=dt
+            dt=DT
         )
         airbrake = float(np.clip(brake_trim + brake_correction, 0.0, 1.0))
         if state[2] < flare_alt:
@@ -263,7 +259,7 @@ def simulate(
             sp=target_speed, 
             prev_error=speed_prev_error, 
             integral=speed_integral, 
-            dt=dt
+            dt=DT
         )
 
         pitch_command = pitch_trim - speed_correction
@@ -278,7 +274,7 @@ def simulate(
             sp=pitch_command, 
             prev_error=pitch_prev_error, 
             integral=pitch_integral, 
-            dt=dt
+            dt=DT
         )
 
         # Clip the elevator change if it is larger or smaller than the limit
@@ -337,48 +333,7 @@ def runway_frame(x, y, runway_heading):
     return along, cross
 
 
-def main():
-    DT = 0.02
-
-    target_speed = get_valid_input("Enter target touchdown speed (12 - 20 m/s): ", 12, 20)
-    start_alt = get_valid_input("Enter starting altitude (95 - 115 m): ", 95, 115)
-    time_limit = get_valid_input("Enter time limit to land (60 - 200 s): ", 60, 200)
-
-    flight_path = np.radians(-3)
-    pitch = flight_path + np.radians(3.5)
-    # state = [x, y, altitude, pitch_rate, pitch, heading, airspeed,
-    #          roll_angle, roll_rate, flight_path]
-    start_dist = 1800.0
-    start = np.array([-start_dist, 40, start_alt, 0, pitch, 0, target_speed, 0, 0, flight_path])
-
-    # history, log = simulate(start, target_speed=target_speed, time_limit=time_limit)
-
-    history, log = simulate(
-        start, 
-        target_speed=target_speed, 
-        time_limit=time_limit, 
-        runway_heading=0.0, 
-        crosswind=0.0)
-
-    landed = history[-1, 2] <= 0
-    sink_rate = -history[-1, 6] * np.sin(history[-1, 9])
-
-    t = np.arange(len(history)) * 0.02
-    sink_rate = -history[-1, 6] * np.sin(history[-1, 9])
-    along_end, cross_end = runway_frame(history[-1, 0], history[-1, 1], runway_heading)
-    print("----- Landing Report -----")
-    if landed:
-        print(f"Touchdown: {along_end:.0f} m past the threshold, {cross_end:.1f} m off the centerline")
-        print(f"Final airspeed: {history[-1, 6]:.2f} m/s (target {target_speed:.1f})")
-        print(f"Sink rate: {sink_rate:.2f} m/s")
-        print(f"Grade: {grade_landing(sink_rate)}")
-    else:
-        print(f"Out of time: still {history[-1, 2]:.0f} m up after {time_limit:.0f} s")
-
-    _, cross = runway_frame(history[:, 0], history[:, 1], 0.0)
-
-    t = np.arange(len(history)) * DT
-
+def plot_results(history, log, t, cross):
     fig, axes = plt.subplots(2, 2, figsize=(11, 7), sharex=True)
     axes[0, 0].plot(t, history[:, 6], label="Airspeed")
     axes[0, 0].plot(t, log[:, 2], "--", label="Target speed")
@@ -416,9 +371,50 @@ def main():
         ax.grid(True, alpha=0.3)
     fig2.tight_layout()
 
-    plot_path_3d(history, runway_heading=0.0)
-
     plt.show()
+
+
+def main():
+    target_speed = get_valid_input("Enter target touchdown speed (12 - 20 m/s): ", 12, 20)
+    start_alt = get_valid_input("Enter starting altitude (95 - 115 m): ", 95, 115)
+    time_limit = get_valid_input("Enter time limit to land (120 - 250 s): ", 120, 250)
+
+    flight_path = np.radians(-3)
+    pitch = flight_path + np.radians(3.5)
+    # state = [x, y, altitude, pitch_rate, pitch, heading, airspeed,
+    #          roll_angle, roll_rate, flight_path]
+    start_dist = 1800.0
+    start = np.array([-start_dist, 40, start_alt, 0, pitch, 0, target_speed, 0, 0, flight_path])
+
+    runway_heading = 0.0
+
+    history, log = simulate(
+        start, 
+        target_speed=target_speed, 
+        time_limit=time_limit, 
+        runway_heading=runway_heading, 
+        crosswind=0.0)
+
+    landed = history[-1, 2] <= 0
+    sink_rate = -history[-1, 6] * np.sin(history[-1, 9])
+    along_end, cross_end = runway_frame(history[-1, 0], history[-1, 1], runway_heading)
+    print("----- Landing Report -----")
+    if landed:
+        print(f"Touchdown: {along_end:.0f} m past the threshold, {cross_end:.1f} m off the centerline")
+        print(f"Final airspeed: {history[-1, 6]:.2f} m/s (target {target_speed:.1f})")
+        print(f"Sink rate: {sink_rate:.2f} m/s")
+        print(f"Grade: {grade_landing(sink_rate)}")
+    else:
+        print(f"Out of time: still {history[-1, 2]:.0f} m up after {time_limit:.0f} s")
+
+    _, cross = runway_frame(history[:, 0], history[:, 1], 0.0)
+
+    t = np.arange(len(history)) * DT
+
+    plot_path_3d(history, runway_heading=runway_heading)
+
+    plot_results(history, log, t, cross)
+
 
 if __name__ == "__main__":
     main()
