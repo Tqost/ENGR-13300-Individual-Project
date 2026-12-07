@@ -36,6 +36,8 @@ import numpy as np
 import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d.art3d import Line3DCollection, Poly3DCollection
 from pid import pid_controller
+from matplotlib.animation import FuncAnimation
+from matplotlib.patches import Polygon
 
 
 GRAVITY = 9.81                          # Units in m/s^2
@@ -371,7 +373,72 @@ def plot_results(history, log, t, cross):
         ax.grid(True, alpha=0.3)
     fig2.tight_layout()
 
-    plt.show()
+
+def animate_landing(
+        history, 
+        log, 
+        runway_heading=0.0, 
+        rwy_length=300.0, 
+        rwy_width=20.0, 
+        dt=DT, 
+        speed_multiplier=1.0
+        ):
+    x, y, alt = history[:, 0], history[:, 1], history[:, 2]
+    along, _ = runway_frame(x, y, runway_heading)
+    c, s, = np.cos(runway_heading), np.sin(runway_heading)
+
+    corners = [
+        (0, -rwy_width / 2), 
+        (rwy_length, -rwy_width / 2),
+        (rwy_length, rwy_width / 2), 
+        (0, rwy_width / 2)
+        ]
+    runway_pts = [(a * c - b * s, a * s + b * c) for a, b in corners]
+    all_x = np.append(x, [p[0] for p in runway_pts])
+    all_y = np.append(y, [p[1] for p in runway_pts])
+
+    fig, (ax_top, ax_side) = plt.subplots(1, 2, figsize=(12, 5.5))
+
+    ax_top.add_patch(Polygon(runway_pts, color="gray"))
+    ax_top.set_xlim(all_x.min() - 50, all_x.max() + 50)
+    ax_top.set_ylim(all_y.min() - 50, all_y.max() + 50)
+    ax_top.set_aspect("equal")
+    ax_top.set_title("Top view")
+    top_trail, = ax_top.plot([], [], "b-", linewidth=1)
+    top_plane, = ax_top.plot([], [], "ro")
+
+    # Side view
+    ax_side.axhline(0, color="gray")
+    ax_side.set_xlim(min(along.min(), 0) - 50, max(along.max(), rwy_length) + 50)
+    ax_side.set_ylim(-5, alt.max() + 10)
+    ax_side.set_title("Side view")
+    ax_side.set_xlabel("Distance along runway (m)")
+    ax_side.set_ylabel("Altitude (m)")
+    side_trail, = ax_side.plot([], [], "b-", linewidth=1)
+    side_plane, = ax_side.plot([], [], "ro")
+
+
+    def update(frame):
+        top_trail.set_data(x[:frame], y[:frame])
+        top_plane.set_data([x[frame]], [y[frame]])
+        side_trail.set_data(along[:frame], alt[:frame])
+        side_plane.set_data([along[frame]], [alt[frame]])
+        sink = -history[frame, 6] * np.sin(history[frame, 9])
+        fig.suptitle(
+            f"t = {frame * dt:5.1f} s   alt = {alt[frame]:5.1f} m   "
+            f"airspeed = {history[frame, 6]:4.1f} m/s   sink = {sink:4.2f} m/s\n"
+            f"airbrake = {log[frame, 3] * 100:3.0f}%   "
+            f"roll = {np.degrees(history[frame, 7]):5.1f} deg   "
+            f"(playback {speed_multiplier:g}x)")
+        return top_trail, top_plane, side_trail, side_plane
+
+    # Skip simulation steps so playback runs at the chosen speed
+    frame_ms = 40
+    step = max(1, round(speed_multiplier * (frame_ms / 1000) / dt))
+    frames = list(range(0, len(x), step)) + [len(x) - 1]
+
+    fig.tight_layout(rect=(0, 0, 1, 0.9))
+    return FuncAnimation(fig, update, frames=frames, interval=frame_ms, blit=False)
 
 
 def main():
@@ -412,8 +479,10 @@ def main():
     t = np.arange(len(history)) * DT
 
     plot_path_3d(history, runway_heading=runway_heading)
-
     plot_results(history, log, t, cross)
+    anim = animate_landing(history, log, runway_heading=runway_heading, speed_multiplier=5)
+
+    plt.show()
 
 
 if __name__ == "__main__":
