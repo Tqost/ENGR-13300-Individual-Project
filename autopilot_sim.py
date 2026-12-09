@@ -196,7 +196,7 @@ def simulate(
     # Seed the integral with the elevator that holds starting pitch
     pitch_integral = (state[4] / 1.5) / pitch_ki
 
-    # First state pitch_prev_error
+    # Starting pitch error, avoid a derivative kick
     pitch_prev_error = pitch_trim - state[4]
 
     steps_flown = 0
@@ -212,7 +212,7 @@ def simulate(
             sp=0.0,
             prev_error=cross_prev_error,
             integral=cross_integral,
-            dt=DT
+            dt=dt
         )
         if abs(cross) > 20.0:
             cross_integral = old_cross_integral
@@ -229,7 +229,7 @@ def simulate(
             sp=heading_error,
             prev_error=heading_prev_error,
             integral=heading_integral,
-            dt=DT
+            dt=dt
         )
         roll_command = float(np.clip(roll_command, -MAX_ROLL, MAX_ROLL))
 
@@ -244,7 +244,7 @@ def simulate(
             sp=state[2],
             prev_error=alt_prev_error,
             integral=alt_integral,
-            dt=DT
+            dt=dt
         )
         airbrake = float(np.clip(brake_trim + brake_correction, 0.0, 1.0))
         if state[2] < flare_alt:
@@ -261,7 +261,7 @@ def simulate(
             sp=target_speed, 
             prev_error=speed_prev_error, 
             integral=speed_integral, 
-            dt=DT
+            dt=dt
         )
 
         pitch_command = pitch_trim - speed_correction
@@ -276,7 +276,7 @@ def simulate(
             sp=pitch_command, 
             prev_error=pitch_prev_error, 
             integral=pitch_integral, 
-            dt=DT
+            dt=dt
         )
 
         # Clip the elevator change if it is larger or smaller than the limit
