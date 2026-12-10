@@ -109,7 +109,7 @@ def plot_path_3d(history, runway_heading=0.0, rwy_length=300.0, rwy_width=20.0):
 
     points = np.array([x, y, alt]).T.reshape(-1, 1, 3)
     segments = np.concatenate([points[:-1], points[1:]], axis=1)
-    path = Line3DCollection(segments, cmap="viridis", linewidth=2)
+    path = Line3DCollection(segments, cmap="plasma", linewidth=2)
     path.set_array(airspeed[:-1])
     ax.add_collection3d(path)
     fig.colorbar(path, ax=ax, shrink=0.6, label="Airspeed (m/s)")
